@@ -1,0 +1,39 @@
+﻿Vers├úo do MSBuild 18.0.5+e22287bf1 para .NET Framework
+
+  Generating C:/Users/gabri/OneDrive/├ürea de Trabalho/Aplicativos/SaaS Startup/maxclass_app/windows/flutter/ephemeral/flutter_windows.dll, C:/Users/gabri/OneDrive/├ürea de Trabalho/Aplicativos/SaaS Startup/maxclass_app/windows/flutter/ephemeral/flutter_export.h, C:/Users/gabri/OneDrive/├ürea de Trabalho/Aplicativos/SaaS Startup/maxclass_app/windows/flutter/ephemeral/flutter_windows.h, C:/Users/gabri/OneDrive/├ürea de Trabalho/Aplicativos/SaaS Startup/maxclass_app/windows/flutter/ephemeral/flutter_messenger.h, C:/Users/gabri/OneDrive/├ürea de Trabalho/Aplicativos/SaaS Startup/maxclass_app/windows/flutter/ephemeral/flutter_plugin_registrar.h, C:/Users/gabri/OneDrive/├ürea de Trabalho/Aplicativos/SaaS Startup/maxclass_app/windows/flutter/ephemeral/flutter_texture_registrar.h, C:/Users/gabri/OneDrive/├ürea de Trabalho/Aplicativos/SaaS Startup/maxclass_app/windows/flutter/ephemeral/cpp_client_wrapper/core_implementations.cc, C:/Users/gabri/OneDrive/├ürea de Trabalho/Aplicativos/SaaS Startup/maxclass_app/windows/flutter/ephemeral/cpp_client_wrapper/standard_codec.cc, C:/Users/gabri/OneDrive/├ürea de Trabalho/Aplicativos/SaaS Startup/maxclass_app/windows/flutter/ephemeral/cpp_client_wrapper/plugin_registrar.cc, C:/Users/gabri/OneDrive/├ürea de Trabalho/Aplicativos/SaaS Startup/maxclass_app/windows/flutter/ephemeral/cpp_client_wrapper/flutter_engine.cc, C:/Users/gabri/OneDrive/├ürea de Trabalho/Aplicativos/SaaS Startup/maxclass_app/windows/flutter/ephemeral/cpp_client_wrapper/flutter_view_controller.cc, _phony_
+  'C:\Users\gabri\OneDrive\Ôö¼├ürea' nÔö£├Ño ├ö├ç├£ reconhecido como um comando interno
+  ou externo, um programa operÔö¼├ível ou um arquivo em lotes.
+  
+    Building assets for package:objective_c failed.
+    build.dart returned with exit code: 1.
+    To reproduce run:
+    (cd C:\Users\gabri\AppData\Local\Pub\Cache\hosted\pub.dev\objective_c-9.3.0\; C:\Users\gabri\OneDrive\Ôö£├╝rea de Trabalho\Aplicativos\SaaS Startup\maxclass_app\flutter\bin\cache\dart-sdk\bin\dart '--packages=C:\Users\gabri\OneDrive\Ôö£├╝rea de Trabalho\Aplicativos\SaaS Startup\maxclass_app\.dart_tool\package_config.json' 'C:\Users\gabri\OneDrive\Ôö£├╝rea de Trabalho\Aplicativos\SaaS Startup\maxclass_app\.dart_tool\hooks_runner\objective_c\e8072a2455\hook.dill' '--config=C:\Users\gabri\OneDrive\Ôö£├╝rea de Trabalho\Aplicativos\SaaS Startup\maxclass_app\.dart_tool\hooks_runner\objective_c\e8072a2455\input.json' )
+    stderr:
+    'C:\Users\gabri\OneDrive\Ôö¼├ürea' nÔö£├Ño ├ö├ç├£ reconhecido como um comando interno
+  ou externo, um programa operÔö¼├ível ou um arquivo em lotes.
+  
+    stdout:
+  
+  
+../../../../../AppData/Local/Pub/Cache/hosted/pub.dev/record_linux-0.7.2/lib/record_linux.dart(12,7): error G76B49859: The non-abstract class 'RecordLinux' is missing implementations for these members: [C:\Users\gabri\OneDrive\├ürea de Trabalho\Aplicativos\SaaS Startup\maxclass_app\build\windows\x64\flutter\flutter_assemble.vcxproj]
+   - RecordMethodChannelPlatformInterface.startStream
+  Try to either
+   - provide an implementation,
+   - inherit an implementation from a superclass or mixin,
+   - mark the class as abstract, or
+   - provide a 'noSuchMethod' implementation.
+  class RecordLinux extends RecordPlatform {
+        ^^^^^^^^^^^
+  ../../../../../AppData/Local/Pub/Cache/hosted/pub.dev/record_platform_interface-1.5.0/lib/src/record_platform_interface.dart:46:29: Context: 'RecordMethodChannelPlatformInterface.startStream' is defined here.
+    Future<Stream<Uint8List>> startStream(String recorderId, RecordConfig config);
+                              ^^^^^^^^^^^
+../../../../../AppData/Local/Pub/Cache/hosted/pub.dev/record_linux-0.7.2/lib/record_linux.dart(36,16): error GE5CFE876: The method 'RecordLinux.hasPermission' has fewer named arguments than those of overridden method 'RecordMethodChannelPlatformInterface.hasPermission'. [C:\Users\gabri\OneDrive\├ürea de Trabalho\Aplicativos\SaaS Startup\maxclass_app\build\windows\x64\flutter\flutter_assemble.vcxproj]
+    Future<bool> hasPermission(String recorderId) {
+                 ^
+  ../../../../../AppData/Local/Pub/Cache/hosted/pub.dev/record_platform_interface-1.5.0/lib/src/record_platform_interface.dart:74:16: Context: This is the overridden method ('hasPermission').
+    Future<bool> hasPermission(String recorderId, {bool request = true});
+                 ^
+Target dart_build failed : error : Building native assets failed. See the logs for more details. [C:\Users\gabri\OneDrive\├ürea de Trabalho\Aplicativos\SaaS Startup\maxclass_app\build\windows\x64\flutter\flutter_assemble.vcxproj]
+  Target kernel_snapshot_program failed: Exception
+  
+C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Microsoft\VC\v180\Microsoft.CppCommon.targets(254,5): error MSB8066: Custom build for 'C:\Users\gabri\OneDrive\├ürea de Trabalho\Aplicativos\SaaS Startup\maxclass_app\build\windows\x64\CMakeFiles\21ea2bf08abbfe556e4fe23c6a53dd57\flutter_windows.dll.rule;C:\Users\gabri\OneDrive\├ürea de Trabalho\Aplicativos\SaaS Startup\maxclass_app\build\windows\x64\CMakeFiles\e3cffaa517383779f632f96f2226c49e\flutter_assemble.rule' exited with code 1. [C:\Users\gabri\OneDrive\├ürea de Trabalho\Aplicativos\SaaS Startup\maxclass_app\build\windows\x64\flutter\flutter_assemble.vcxproj]

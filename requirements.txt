@@ -1,0 +1,67 @@
+# MaxClass Backend - Requirements
+
+# FastAPI + Server
+fastapi>=0.109.0
+uvicorn[standard]>=0.25.0
+python-multipart>=0.0.6
+websockets>=12.0
+
+# Database
+sqlalchemy[asyncio]>=2.0.25
+asyncpg>=0.29.0
+psycopg2-binary>=2.9.9
+alembic>=1.13.0
+
+# Celery + Broker
+celery[redis]>=5.3.0
+redis>=5.0.0
+
+# Pydantic
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+
+# HTTP Client
+httpx>=0.25.0
+
+# Google Cloud Storage
+google-cloud-storage>=2.14.0
+
+# DeepSeek (OpenAI-compatible SDK)
+openai>=1.10.0
+
+# Audio Processing
+soundfile>=0.12.0
+noisereduce>=3.0.0
+scipy>=1.11.0
+numpy>=1.24.0
+faster-whisper>=1.0.0
+
+# Asset Generation
+genanki>=0.13.0
+markdown>=3.5.0
+fpdf2>=2.7.0
+
+# Firebase (FCM)
+firebase-admin>=6.3.0
+
+# Environment
+python-dotenv>=1.0.0
+
+# JWT Auth
+python-jose[cryptography]>=3.3.0
+bcrypt>=4.0.1
+email-validator>=2.1.0
+
+# Stripe (Payments)
+stripe>=8.0.0
+
+# Google OAuth
+google-auth>=2.27.0
+
+# Rate Limiting
+slowapi>=0.1.9
+
+# Tests
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
+aiosqlite>=0.20.0

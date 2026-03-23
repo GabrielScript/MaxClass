@@ -1,0 +1,113 @@
+name: MaxClass CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ── Backend Tests ─────────────────────────────────────────────────
+  backend-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: maxclass
+          POSTGRES_PASSWORD: maxclass
+          POSTGRES_DB: maxclass_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run linter
+        run: |
+          pip install ruff
+          ruff check app/ --ignore E501
+
+      - name: Run tests
+        env:
+          DATABASE_URL: postgresql+asyncpg://maxclass:maxclass@localhost:5432/maxclass_test
+          CELERY_BROKER_URL: redis://localhost:6379/0
+          CELERY_RESULT_BACKEND: redis://localhost:6379/1
+          JWT_SECRET_KEY: test-secret-key-ci-only
+          DEEPSEEK_API_KEY: test
+          RUNPOD_API_KEY: test
+        run: pytest tests/ -v --tb=short
+
+  # ── Flutter Build ─────────────────────────────────────────────────
+  flutter-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: maxclass_app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build APK (debug)
+        run: flutter build apk --debug
+
+  # ── Docker Build ──────────────────────────────────────────────────
+  docker-build:
+    runs-on: ubuntu-latest
+    needs: [backend-test]
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -f Dockerfile.api -t maxclass-api:${{ github.sha }} .
+
+      - name: Test Docker image
+        run: |
+          docker run -d --name test-api \
+            -e DATABASE_URL=sqlite+aiosqlite:///test.db \
+            -e CELERY_BROKER_URL=redis://localhost:6379/0 \
+            -e JWT_SECRET_KEY=test \
+            -p 8000:8000 \
+            maxclass-api:${{ github.sha }}
+          sleep 5
+          curl -f http://localhost:8000/health || exit 1
+          docker stop test-api

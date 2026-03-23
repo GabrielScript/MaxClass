@@ -1,0 +1,5 @@
+# RunPod GPU Worker Dependencies
+faster-whisper>=1.0.0
+runpod>=1.6.0
+httpx>=0.25.0
+python-dotenv>=1.0.0

@@ -1,0 +1,43 @@
+# Python & Env — NUNCA commite secrets
+.env
+.env.local
+.env.*.local
+firebase-credentials.json
+*-credentials.json
+*-service-account.json
+*.pem
+*.key
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Testing
+.pytest_cache/
+htmlcov/
+.coverage
+.tox/
+
+# Ambientes Virtuais
+venv/
+.venv/
+env/
+
+# IDEs e Ferramentas Locais
+.vscode/
+.idea/
+.claude/
+.temp_ag_kit/
+SaaS\ Startup.code-workspace
+
+# Logs e arquivos temporários
+out.txt
+*.log
+celerybeat-schedule.db
+celerybeat-schedule.bak
+celerybeat-schedule.dir
+celerybeat-schedule
+
+# Sistema Operacional
+.DS_Store
+Thumbs.db
