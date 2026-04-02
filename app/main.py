@@ -49,6 +49,15 @@ async def lifespan(app: FastAPI):
     """Gerencia o ciclo de vida da aplicacao: criacao de tabelas e cleanup."""
     logger.info("MaxClass API iniciando...")
 
+    # Validar secrets criticos
+    if settings.JWT_SECRET_KEY in ("change-me-in-production", ""):
+        if not settings.DEBUG:
+            raise RuntimeError(
+                "FATAL: JWT_SECRET_KEY nao pode ser o valor padrao em producao. "
+                "Defina JWT_SECRET_KEY no .env com uma chave segura de pelo menos 32 caracteres."
+            )
+        logger.warning("JWT_SECRET_KEY usando valor padrao — APENAS para desenvolvimento local!")
+
     # Criar tabelas (dev only — em prod, usar Alembic)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -79,12 +88,15 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # ── CORS ────────────────────────────────────────────────────────────────
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
+    allow_origins=settings.ALLOWED_ORIGINS,
+    allow_origin_regex=settings.ALLOWED_ORIGIN_REGEX,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
     max_age=600,
 )
+
 
 # ── Security Headers Middleware ──────────────────────────────────────────
 @app.middleware("http")
@@ -101,12 +113,23 @@ async def add_security_headers(request: Request, call_next):
     return response
 
 
+# ── Global Exception Handler ──────────────────────────────────────────
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """Captura erros nao-tratados e retorna JSON padronizado em vez de stack trace."""
+    logger.error(f"Erro nao-tratado: {exc}", exc_info=True)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Erro interno do servidor. Tente novamente mais tarde."},
+    )
+
+
 # ── Montar Routers ─────────────────────────────────────────────────────
 app.include_router(auth.router)
 app.include_router(sessions.router)
 app.include_router(upload.router)
 app.include_router(ws_status.router)
-app.include_router(webhooks.router)
+app.include_router(webhooks.router)  # standby — usado se reativar RunPod
 app.include_router(sync.router)
 app.include_router(payments.router)
 app.include_router(chatbot.router)

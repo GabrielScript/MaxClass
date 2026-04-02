@@ -3,7 +3,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../l10n/app_localizations.dart';
 import '../data/study_repository.dart';
 
 final studyDataProvider =
@@ -39,23 +41,73 @@ class _StudyScreenState extends ConsumerState<StudyScreen> with SingleTickerProv
   @override
   Widget build(BuildContext context) {
     final dataAsync = ref.watch(studyDataProvider(widget.sessionId));
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       appBar: AppBar(
-        title: dataAsync.whenOrNull(data: (d) => Text(d['title'] ?? 'Material de Estudo')) ??
-            const Text('Material de Estudo'),
+        title: dataAsync.whenOrNull(data: (d) => Text(d['title'] ?? l10n.study_title)) ??
+            Text(l10n.study_title),
+        actions: [
+          dataAsync.whenOrNull(
+            data: (data) {
+              final hasPdf = data['pdf_download_url'] != null;
+              final hasApkg = data['apkg_download_url'] != null;
+              final hasHtml = data['html_download_url'] != null;
+              if (!hasPdf && !hasApkg && !hasHtml) return const SizedBox.shrink();
+
+              return PopupMenuButton<String>(
+                icon: const Icon(Icons.download_rounded),
+                tooltip: l10n.study_downloads,
+                color: AppColors.surface,
+                onSelected: (url) => _launchDownload(context, url),
+                itemBuilder: (_) => [
+                  if (hasPdf)
+                    PopupMenuItem(
+                      value: 'pdf',
+                      child: ListTile(
+                        leading: const Icon(Icons.picture_as_pdf_rounded, color: Colors.redAccent, size: 22),
+                        title: Text(l10n.study_downloadPdf, style: const TextStyle(fontSize: 14)),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  if (hasApkg)
+                    PopupMenuItem(
+                      value: 'apkg',
+                      child: ListTile(
+                        leading: const Icon(Icons.style_rounded, color: Colors.blueAccent, size: 22),
+                        title: Text(l10n.study_downloadAnki, style: const TextStyle(fontSize: 14)),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  if (hasHtml)
+                    PopupMenuItem(
+                      value: 'html',
+                      child: ListTile(
+                        leading: const Icon(Icons.language_rounded, color: Colors.green, size: 22),
+                        title: Text(l10n.study_openMindMap, style: const TextStyle(fontSize: 14)),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ) ?? const SizedBox.shrink(),
+        ],
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: AppColors.primaryGold,
           labelColor: AppColors.primaryGold,
           unselectedLabelColor: AppColors.onSurface,
           isScrollable: true,
-          tabs: const [
-            Tab(text: 'Resumo'),
-            Tab(text: 'Flashcards'),
-            Tab(text: 'Mapa Mental'),
-            Tab(text: 'Revisao'),
-            Tab(text: 'Chat'),
+          tabs: [
+            Tab(text: l10n.study_tabSummary),
+            Tab(text: l10n.study_tabFlashcards),
+            Tab(text: l10n.study_tabMindMap),
+            Tab(text: l10n.study_tabReview),
+            Tab(text: l10n.study_tabChat),
           ],
         ),
       ),
@@ -64,12 +116,16 @@ class _StudyScreenState extends ConsumerState<StudyScreen> with SingleTickerProv
           child: CircularProgressIndicator(color: AppColors.primaryGold),
         ),
         error: (err, _) => Center(
-          child: Text('Erro: $err'),
+          child: Text(l10n.common_error(err.toString())),
         ),
         data: (data) => TabBarView(
           controller: _tabController,
           children: [
-            _SummaryTab(markdown: data['report_markdown'] ?? 'Nenhum resumo disponivel.'),
+            _SummaryTab(
+              markdown: data['report_markdown'] ?? l10n.study_noSummary,
+              pdfUrl: data['pdf_download_url'],
+              apkgUrl: data['apkg_download_url'],
+            ),
             _FlashcardsTab(structuredData: data['structured_data']),
             _MindMapTab(mermaidSyntax: data['mermaid_syntax']),
             _SpacedRepetitionTab(structuredData: data['structured_data']),
@@ -79,40 +135,184 @@ class _StudyScreenState extends ConsumerState<StudyScreen> with SingleTickerProv
       ),
     );
   }
+
+  Future<void> _launchDownload(BuildContext context, String key) async {
+    final l10n = AppLocalizations.of(context)!;
+    final data = ref.read(studyDataProvider(widget.sessionId)).valueOrNull;
+    if (data == null) return;
+
+    String? url;
+    switch (key) {
+      case 'pdf':
+        url = data['pdf_download_url'];
+        break;
+      case 'apkg':
+        url = data['apkg_download_url'];
+        break;
+      case 'html':
+        url = data['html_download_url'];
+        break;
+    }
+
+    if (url == null) return;
+
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.study_downloadError),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
 }
 
-// ── Summary Tab (Markdown) ──────────────────────────────────────────────
+// ── Summary Tab ─────────────────────────────────────────────────────────
 
 class _SummaryTab extends StatelessWidget {
   final String markdown;
-  const _SummaryTab({required this.markdown});
+  final String? pdfUrl;
+  final String? apkgUrl;
+
+  const _SummaryTab({
+    required this.markdown,
+    this.pdfUrl,
+    this.apkgUrl,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Markdown(
-      data: markdown,
-      padding: const EdgeInsets.all(16),
-      styleSheet: MarkdownStyleSheet(
-        h1: Theme.of(context).textTheme.headlineMedium?.copyWith(color: AppColors.primaryGold),
-        h2: Theme.of(context).textTheme.titleLarge?.copyWith(color: AppColors.primaryGold),
-        h3: Theme.of(context).textTheme.titleMedium,
-        p: Theme.of(context).textTheme.bodyMedium,
-        code: TextStyle(
-          backgroundColor: AppColors.surfaceVariant,
-          color: AppColors.primaryGold,
-          fontSize: 13,
+    final l10n = AppLocalizations.of(context)!;
+
+    return Column(
+      children: [
+        if (pdfUrl != null || apkgUrl != null)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.primaryGold.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.primaryGold.withOpacity(0.2)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.file_download_rounded, color: AppColors.primaryGold, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    l10n.study_downloadsAvailable,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.onBackground,
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+                ),
+                if (pdfUrl != null)
+                  _DownloadChip(
+                    label: 'PDF',
+                    icon: Icons.picture_as_pdf_rounded,
+                    color: Colors.redAccent,
+                    onTap: () => _openUrl(context, pdfUrl!),
+                  ),
+                if (pdfUrl != null && apkgUrl != null) const SizedBox(width: 8),
+                if (apkgUrl != null)
+                  _DownloadChip(
+                    label: 'Anki',
+                    icon: Icons.style_rounded,
+                    color: Colors.blueAccent,
+                    onTap: () => _openUrl(context, apkgUrl!),
+                  ),
+              ],
+            ),
+          ),
+
+        Expanded(
+          child: Markdown(
+            data: markdown,
+            padding: const EdgeInsets.all(16),
+            styleSheet: MarkdownStyleSheet(
+              h1: Theme.of(context).textTheme.headlineMedium?.copyWith(color: AppColors.primaryGold),
+              h2: Theme.of(context).textTheme.titleLarge?.copyWith(color: AppColors.primaryGold),
+              h3: Theme.of(context).textTheme.titleMedium,
+              p: Theme.of(context).textTheme.bodyMedium,
+              code: TextStyle(
+                backgroundColor: AppColors.surfaceVariant,
+                color: AppColors.primaryGold,
+                fontSize: 13,
+              ),
+              blockquoteDecoration: BoxDecoration(
+                color: AppColors.surfaceVariant,
+                borderRadius: BorderRadius.circular(4),
+                border: Border(left: BorderSide(color: AppColors.primaryGold, width: 3)),
+              ),
+            ),
+          ),
         ),
-        blockquoteDecoration: BoxDecoration(
-          color: AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(4),
-          border: Border(left: BorderSide(color: AppColors.primaryGold, width: 3)),
+      ],
+    );
+  }
+
+  Future<void> _openUrl(BuildContext context, String url) async {
+    final l10n = AppLocalizations.of(context)!;
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.study_downloadError),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+}
+
+class _DownloadChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _DownloadChip({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.15),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 4),
+            Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+          ],
         ),
       ),
     );
   }
 }
 
-// ── Flashcards Tab (Carousel with Flip) ─────────────────────────────────
+// ── Flashcards Tab ──────────────────────────────────────────────────────
 
 class _FlashcardsTab extends StatefulWidget {
   final Map<String, dynamic>? structuredData;
@@ -136,8 +336,10 @@ class _FlashcardsTabState extends State<_FlashcardsTab> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     if (_flashcards.isEmpty) {
-      return const Center(child: Text('Nenhum flashcard disponivel.'));
+      return Center(child: Text(l10n.study_noFlashcards));
     }
 
     final card = _flashcards[_currentIndex];
@@ -174,7 +376,7 @@ class _FlashcardsTabState extends State<_FlashcardsTab> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      _showAnswer ? 'RESPOSTA' : 'PERGUNTA',
+                      _showAnswer ? l10n.study_answer : l10n.study_question,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                             color: AppColors.primaryGold,
                             letterSpacing: 2,
@@ -188,7 +390,7 @@ class _FlashcardsTabState extends State<_FlashcardsTab> {
                     ),
                     const SizedBox(height: 24),
                     Text(
-                      'Toque para ${_showAnswer ? "ver pergunta" : "ver resposta"}',
+                      _showAnswer ? l10n.study_tapToQuestion : l10n.study_tapToReveal,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: AppColors.onSurface,
                           ),
@@ -240,8 +442,10 @@ class _MindMapTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     if (mermaidSyntax == null || mermaidSyntax!.isEmpty) {
-      return const Center(child: Text('Nenhum mapa mental disponivel.'));
+      return Center(child: Text(l10n.study_noMindMap));
     }
 
     return SingleChildScrollView(
@@ -250,7 +454,7 @@ class _MindMapTab extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Mapa Mental',
+            l10n.study_mindMapTitle,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(color: AppColors.primaryGold),
           ),
           const SizedBox(height: 16),
@@ -273,8 +477,7 @@ class _MindMapTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'O mapa mental acima esta em formato Mermaid.js. '
-            'Em breve sera renderizado visualmente.',
+            l10n.study_mindMapNote,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.onSurface),
           ),
         ],
@@ -283,7 +486,7 @@ class _MindMapTab extends StatelessWidget {
   }
 }
 
-// ── Spaced Repetition Tab (SM-2 Algorithm) ──────────────────────────────
+// ── Spaced Repetition Tab ───────────────────────────────────────────────
 
 class _SpacedRepetitionTab extends StatefulWidget {
   final Map<String, dynamic>? structuredData;
@@ -326,8 +529,10 @@ class _SpacedRepetitionTabState extends State<_SpacedRepetitionTab> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     if (_flashcards.isEmpty) {
-      return const Center(child: Text('Nenhum flashcard para revisar.'));
+      return Center(child: Text(l10n.study_noReviewCards));
     }
 
     final card = _flashcards[_currentIndex];
@@ -347,7 +552,7 @@ class _SpacedRepetitionTabState extends State<_SpacedRepetitionTab> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               Text(
-                'Intervalo: ${sm2.interval} dia(s) | EF: ${sm2.easeFactor.toStringAsFixed(1)}',
+                l10n.study_cardInterval('${sm2.interval}', sm2.easeFactor.toStringAsFixed(1)),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.onSurface),
               ),
             ],
@@ -376,7 +581,7 @@ class _SpacedRepetitionTabState extends State<_SpacedRepetitionTab> {
                     Text(back, style: Theme.of(context).textTheme.bodyLarge, textAlign: TextAlign.center),
                   ] else ...[
                     const SizedBox(height: 24),
-                    Text('Toque para ver resposta',
+                    Text(l10n.study_tapToReveal,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.onSurface)),
                   ],
                 ],
@@ -390,10 +595,10 @@ class _SpacedRepetitionTabState extends State<_SpacedRepetitionTab> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _buildReviewButton('Errei', Colors.red, 0),
-                _buildReviewButton('Dificil', Colors.orange, 3),
-                _buildReviewButton('Bom', Colors.green, 4),
-                _buildReviewButton('Facil', Colors.blue, 5),
+                _buildReviewButton(l10n.study_reviewWrong, Colors.red, 0),
+                _buildReviewButton(l10n.study_reviewHard, Colors.orange, 3),
+                _buildReviewButton(l10n.study_reviewGood, Colors.green, 4),
+                _buildReviewButton(l10n.study_reviewEasy, Colors.blue, 5),
               ],
             ),
           )
@@ -479,14 +684,15 @@ class _ChatTabState extends ConsumerState<_ChatTab> {
 
     try {
       final repo = ref.read(studyRepositoryProvider);
+      final l10n = AppLocalizations.of(context)!;
       final result = await repo.askChatbot(question, sessionId: widget.sessionId);
       setState(() {
-        _messages.add(_ChatMessage(text: result['answer'] ?? 'Sem resposta', isUser: false));
+        _messages.add(_ChatMessage(text: result['answer'] ?? l10n.study_noAnswer, isUser: false));
       });
     } catch (e) {
       setState(() {
         _messages.add(_ChatMessage(
-          text: 'Erro: ${e.toString().replaceAll("Exception: ", "")}',
+          text: '${AppLocalizations.of(context)!.common_error(e.toString().replaceAll("Exception: ", ""))}',
           isUser: false,
         ));
       });
@@ -510,6 +716,8 @@ class _ChatTabState extends ConsumerState<_ChatTab> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     return Column(
       children: [
         Expanded(
@@ -520,10 +728,10 @@ class _ChatTabState extends ConsumerState<_ChatTab> {
                     children: [
                       Icon(Icons.chat_bubble_outline, size: 48, color: AppColors.onSurface.withOpacity(0.5)),
                       const SizedBox(height: 16),
-                      Text('Pergunte sobre seus materiais',
+                      Text(l10n.study_chatPlaceholder,
                           style: Theme.of(context).textTheme.bodyLarge),
                       const SizedBox(height: 4),
-                      Text('O chatbot usa IA para responder com base no conteudo da aula',
+                      Text(l10n.study_chatHint,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.onSurface),
                           textAlign: TextAlign.center),
                     ],
@@ -568,7 +776,7 @@ class _ChatTabState extends ConsumerState<_ChatTab> {
                 child: TextField(
                   controller: _controller,
                   decoration: InputDecoration(
-                    hintText: 'Pergunte algo sobre a aula...',
+                    hintText: l10n.study_chatAskHint,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   ),

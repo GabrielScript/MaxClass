@@ -20,9 +20,16 @@ class Settings(BaseSettings):
     CELERY_BROKER_URL: str = "redis://localhost:6379/0"
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/1"
 
-    # ── RunPod (GPU Serverless) ─────────────────────────────────────────
+    # ── Cloud Run (Transcrição — Faster Whisper Medium, CPU) ────────────
+    CLOUDRUN_TRANSCRIPTION_URL: str = ""  # ex: https://maxclass-transcription-xxxxx-rj.a.run.app
+    CLOUDRUN_TRANSCRIPTION_TOKEN: str = ""  # token de autenticação do serviço
+    CLOUDRUN_TRANSCRIPTION_TIMEOUT: int = 600  # 10 min max para áudios longos
+
+    # ── RunPod — STANDBY (GPU Serverless, reativar se necessário) ─────
     RUNPOD_API_KEY: str = ""
     RUNPOD_ENDPOINT_ID: str = "eh7tj9uz9yx1cc"
+    WEBHOOK_BASE_URL: str = "https://api.maxclass.app"
+    RUNPOD_WEBHOOK_SECRET: str = ""
 
     # ── DeepSeek (NLP) ──────────────────────────────────────────────────
     DEEPSEEK_API_KEY: str = ""
@@ -46,10 +53,6 @@ class Settings(BaseSettings):
     EMAIL_PASSWORD: str = ""
     DEFAULT_RECIPIENT: str = ""
 
-    # ── Webhook (RunPod → FastAPI) ──────────────────────────────────────
-    WEBHOOK_BASE_URL: str = "https://api.maxclass.app"
-    RUNPOD_WEBHOOK_SECRET: str = ""
-
     # ── Google OAuth ──────────────────────────────────────────────────
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
@@ -64,7 +67,13 @@ class Settings(BaseSettings):
     STRIPE_PRICE_PREMIUM_YEARLY: str = ""
 
     # ── CORS ─────────────────────────────────────────────────────────────
-    ALLOWED_ORIGINS: list[str] = ["*"]
+    # Em produção, defina via .env: ALLOWED_ORIGINS='["https://maxclass.app","https://api.maxclass.app"]'
+    ALLOWED_ORIGINS: list[str] = [
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    ]
+    # Regex para aceitar qualquer porta localhost em dev (Flutter Web usa portas aleatorias)
+    ALLOWED_ORIGIN_REGEX: str = r"http://(localhost|127\.0\.0\.1)(:\d+)?"
 
     # ── Rate Limiting ─────────────────────────────────────────────────
     RATE_LIMIT_AUTH: str = "5/minute"

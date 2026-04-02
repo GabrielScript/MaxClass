@@ -37,7 +37,8 @@ celery_app.conf.update(
     # ── Roteamento de Filas ──────────────────────────────────────────
     task_routes={
         "app.workers.tasks.task_preprocess_audio": {"queue": "audio_processing"},
-        "app.workers.tasks.task_fire_runpod": {"queue": "gpu_dispatch"},
+        "app.workers.tasks.task_transcribe": {"queue": "gpu_dispatch"},
+        "app.workers.tasks.cloudrun_bridge_to_nlp": {"queue": "gpu_dispatch"},
         "app.workers.tasks.task_nlp_report": {"queue": "nlp_processing"},
         "app.workers.tasks.task_build_assets": {"queue": "asset_building"},
         "app.workers.tasks.task_notify_client": {"queue": "notifications"},

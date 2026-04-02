@@ -16,17 +16,17 @@ from pydantic import BaseModel, Field
 
 class SessionCreate(BaseModel):
     """Request: Flutter cria uma nova sessão de gravação."""
-    title: Optional[str] = None
-    description: Optional[str] = None
-    language: str = "pt"
-    device_fcm_token: Optional[str] = None
-    total_duration_ms: Optional[int] = None
-    directory_id: Optional[str] = None
+    title: Optional[str] = Field(None, max_length=512)
+    description: Optional[str] = Field(None, max_length=5000)
+    language: str = Field("pt", max_length=10)
+    device_fcm_token: Optional[str] = Field(None, max_length=512)
+    total_duration_ms: Optional[int] = Field(None, ge=0)
+    directory_id: Optional[UUID] = None
 
 class SessionResponse(BaseModel):
     """Response: Dados da sessão retornados ao Flutter."""
     id: UUID
-    user_id: str
+    user_id: UUID
     title: Optional[str]
     status: str
     progress_pct: float
@@ -51,9 +51,10 @@ class ChunkUploadRequest(BaseModel):
     """
     chunk_index: int = Field(..., ge=0, description="Índice sequencial do chunk")
     absolute_start_ms: int = Field(..., ge=0, description="Início absoluto relativo ao Tempo Zero")
-    absolute_end_ms: int = Field(..., gt=0, description="Fim absoluto relativo ao Tempo Zero")
+    absolute_end_ms: int = Field(..., ge=0, description="Fim absoluto relativo ao Tempo Zero (0 para arquivos anexados)")
     contains_speech: bool = Field(True, description="VAD detectou fala neste chunk?")
     size_bytes: int = Field(..., gt=0, description="Tamanho em bytes do chunk de áudio")
+    content_type: str = Field("audio/wav", max_length=64, description="MIME type do arquivo de áudio")
 
 class PresignedUrlResponse(BaseModel):
     """Response: URL pré-assinada para upload direto ao S3."""
@@ -65,7 +66,7 @@ class PresignedUrlResponse(BaseModel):
 class ChunkConfirmRequest(BaseModel):
     """Request: Flutter confirma que o chunk foi carregado com sucesso no S3."""
     chunk_id: UUID
-    etag: Optional[str] = None  # ETag retornado pelo S3 após upload
+    etag: Optional[str] = Field(None, max_length=256)  # ETag retornado pelo S3 após upload
 
 class ChunkResponse(BaseModel):
     """Response: Estado de um chunk."""
@@ -90,7 +91,7 @@ class FinalizeSessionRequest(BaseModel):
     Dispara o pipeline Celery.
     """
     total_chunks: int = Field(..., gt=0)
-    total_duration_ms: int = Field(..., gt=0)
+    total_duration_ms: int = Field(..., ge=0)
 
 class FinalizeSessionResponse(BaseModel):
     """Response: Confirmação de enfileiramento no Celery."""

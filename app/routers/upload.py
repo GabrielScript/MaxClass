@@ -55,6 +55,7 @@ async def request_presigned_url(
     upload_url, s3_key = storage.generate_upload_presigned_url(
         session_id=str(session_id),
         chunk_index=payload.chunk_index,
+        content_type=payload.content_type,
     )
 
     # Registrar chunk no banco (PENDING)
@@ -159,14 +160,21 @@ async def finalize_upload(
     session.total_duration_ms = payload.total_duration_ms
     await db.commit()
 
-    # ── Disparar Pipeline Celery ─────────────────────────────────────
-    # Task 1 → Task 2 (encadeadas).
-    # Task 3-5 serão engatilhadas pelo webhook da RunPod.
-    from app.workers.tasks import task_preprocess_audio, task_fire_runpod
+    # ── Disparar Pipeline Celery (chain completo 1→2→bridge→3→4→5) ──
+    from app.workers.tasks import (
+        task_preprocess_audio,
+        task_transcribe,
+        cloudrun_bridge_to_nlp,
+        task_build_assets,
+        task_notify_client,
+    )
 
     pipeline = chain(
         task_preprocess_audio.s(str(session_id)),
-        task_fire_runpod.s(),
+        task_transcribe.s(),
+        cloudrun_bridge_to_nlp.s(),
+        task_build_assets.s(),
+        task_notify_client.s(),
     )
     async_result = pipeline.apply_async()
 

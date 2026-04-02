@@ -42,7 +42,7 @@ class AppDrawer extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'MaxClass',
+                          'Alepha',
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                 color: AppColors.primaryGold,
                                 fontWeight: FontWeight.bold,

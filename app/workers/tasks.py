@@ -1,16 +1,15 @@
 """
-MaxClass — Pipeline de 5 Tasks do Celery (Chain Assíncrona).
+MaxClass — Pipeline de 5 Tasks do Celery (Chain Síncrona).
 
-Arquitetura refinada:
+Arquitetura:
   Task 1: Preprocess (download chunks S3 → reassemble → enhance → re-upload)
-  Task 2: Fire RunPod (dispara job com webhook callback → worker liberado)
-  -- (RunPod finaliza) → webhook no FastAPI enfileira Task 3 --
+  Task 2: Transcribe (Cloud Run — Faster Whisper Medium, CPU, int8)
   Task 3: NLP Report (DeepSeek → Markdown + JSON estruturado)
   Task 4: Build Assets (.apkg + Mermaid.js + HTML/PDF)
   Task 5: Notify (FCM push + WebSocket broadcast)
 
-A Task 2 NÃO faz polling. Ela dispara e retorna. A Task 3 é engatilhada
-pelo webhook da RunPod (ver routers/webhooks.py).
+Chain completo: 1 → 2 → bridge → 3 → 4 → 5
+Transcrição via Google Cloud Run (1-2 vCPU, 4GB RAM). Econômico para MVP.
 """
 
 import os
@@ -56,8 +55,8 @@ def _update_session_status(session_id: str, status: str, step: str, progress: fl
             update(AudioSession)
             .where(AudioSession.id == session_id)
             .values(
-                status=status,
-                current_step=step,
+                status=status.upper(),
+                current_step=step[:128] if step else step,
                 progress_pct=progress,
                 error_message=error,
                 updated_at=datetime.utcnow(),
@@ -188,31 +187,43 @@ def task_preprocess_audio(self, session_id: str) -> dict:
         with tempfile.TemporaryDirectory(prefix="maxclass_") as tmpdir:
             chunk_files = []
             for i, key in enumerate(chunk_keys):
-                local = os.path.join(tmpdir, f"chunk_{i:04d}.wav")
+                # Preservar extensão original (m4a, opus, wav, etc.)
+                ext = os.path.splitext(key)[1] or ".m4a"
+                local = os.path.join(tmpdir, f"chunk_{i:04d}{ext}")
                 storage.download_file(key, local)
                 chunk_files.append(local)
+                logger.info(f"Chunk {i} baixado: {local} ({os.path.getsize(local)} bytes)")
 
             _update_session_status(session_id, "preprocessing", "Reassemblando áudio...", 25.0)
 
-            # 2. Reassemblar com FFmpeg (concatenação sem re-encoding)
+            # 2. Reassemblar com FFmpeg — converte todos os chunks para WAV 16kHz mono
+            #    Não usar -c copy pois chunks podem ser M4A/AAC/OPUS
             concat_list = os.path.join(tmpdir, "concat_list.txt")
             with open(concat_list, "w") as f:
                 for cf in chunk_files:
                     f.write(f"file '{cf}'\n")
 
             raw_audio = os.path.join(tmpdir, "raw_full.wav")
-            subprocess.run(
+            ffmpeg_result = subprocess.run(
                 [
                     "ffmpeg", "-y",
                     "-f", "concat",
                     "-safe", "0",
                     "-i", concat_list,
-                    "-c", "copy",
+                    "-acodec", "pcm_s16le",  # Converter para WAV PCM 16-bit
+                    "-ar", "16000",           # 16kHz (Whisper optimal)
+                    "-ac", "1",               # Mono
                     raw_audio,
                 ],
-                check=True,
                 capture_output=True,
+                text=True,
             )
+            if ffmpeg_result.returncode != 0:
+                logger.error(f"FFmpeg stderr: {ffmpeg_result.stderr}")
+                raise RuntimeError(f"FFmpeg falhou: {ffmpeg_result.stderr[-500:]}")
+
+            raw_size = os.path.getsize(raw_audio)
+            logger.info(f"Áudio concatenado: {raw_audio} ({raw_size} bytes)")
 
             _update_session_status(session_id, "preprocessing", "Aplicando filtros de áudio...", 40.0)
 
@@ -243,89 +254,133 @@ def task_preprocess_audio(self, session_id: str) -> dict:
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# TASK 2: Disparo RunPod (Webhook, NÃO Polling)
+# TASK 2: Transcrição via Cloud Run (Faster Whisper Medium, CPU)
 # ═══════════════════════════════════════════════════════════════════════════
 
 @celery_app.task(
     bind=True,
-    name="app.workers.tasks.task_fire_runpod",
-    max_retries=3,
-    default_retry_delay=60,
-    soft_time_limit=60,
-    time_limit=90,
+    name="app.workers.tasks.task_transcribe",
+    max_retries=10,
+    default_retry_delay=30,
+    soft_time_limit=900,   # 15 min (inclui tempo de warm-up do modelo)
+    time_limit=960,        # 16 min hard limit
 )
-def task_fire_runpod(self, preprocess_result: dict) -> dict:
+def task_transcribe(self, preprocess_result: dict) -> dict:
     """
-    Dispara o job de transcrição na RunPod Serverless com webhook callback.
-    NÃO faz polling. O worker é liberado imediatamente.
-    Quando a RunPod terminar, ela faz POST no FastAPI webhook,
-    que por sua vez enfileira Task 3.
+    Chamada síncrona ao Cloud Run (Faster Whisper, CPU, int8).
+    Primeiro poleia /health até o modelo estar pronto, depois transcreve.
     """
     session_id = preprocess_result["session_id"]
     audio_url = preprocess_result["audio_download_url"]
 
-    _update_session_status(session_id, "transcribing", "Enviando para GPU (RunPod)...", 65.0)
+    _update_session_status(session_id, "transcribing", "Aguardando modelo de transcrição...", 62.0)
 
     try:
-        # URL de webhook que a RunPod chamará ao finalizar
-        webhook_url = f"{settings.WEBHOOK_BASE_URL}/api/v1/webhooks/runpod/{session_id}"
-        if settings.RUNPOD_WEBHOOK_SECRET:
-            webhook_url += f"?token={settings.RUNPOD_WEBHOOK_SECRET}"
+        # ── Passo 0: Aguardar modelo estar carregado (poll /health) ──
+        import time as _time
+        base_url = settings.CLOUDRUN_TRANSCRIPTION_URL
+        max_wait = 720  # 12 min max de espera pelo modelo
+        poll_interval = 15  # checa a cada 15s
+        waited = 0
+
+        while waited < max_wait:
+            try:
+                health = httpx.get(f"{base_url}/health", timeout=10.0)
+                if health.status_code == 200:
+                    data = health.json()
+                    if data.get("status") == "ok":
+                        logger.info(f"Modelo pronto após {waited}s de espera.")
+                        break
+                    else:
+                        logger.info(f"Modelo carregando... status={data.get('status')} ({waited}s)")
+            except Exception as health_err:
+                logger.warning(f"Health check falhou ({waited}s): {health_err}")
+
+            _time.sleep(poll_interval)
+            waited += poll_interval
+
+            # Atualizar progresso a cada 60 segundos
+            if waited % 60 == 0:
+                _update_session_status(
+                    session_id, "transcribing",
+                    f"Aguardando modelo carregar... ({waited}s)", 63.0,
+                )
+        else:
+            raise TimeoutError(f"Modelo não ficou pronto em {max_wait}s")
+
+        # ── Passo 1: Transcrever ──
+        _update_session_status(session_id, "transcribing", "Transcrevendo áudio...", 65.0)
+
+        headers = {"Content-Type": "application/json"}
+        if settings.CLOUDRUN_TRANSCRIPTION_TOKEN:
+            headers["Authorization"] = f"Bearer {settings.CLOUDRUN_TRANSCRIPTION_TOKEN}"
 
         response = httpx.post(
-            f"https://api.runpod.ai/v2/{settings.RUNPOD_ENDPOINT_ID}/run",
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {settings.RUNPOD_API_KEY}",
-            },
+            f"{base_url}/transcribe",
+            headers=headers,
             json={
-                "input": {
-                    "audio": audio_url,
-                    "model": "large-v3",
-                    "transcription": "plain text",
-                    "translate": False,
-                    "beam_size": 5,
-                    "language": "pt",
-                },
-                "webhook": webhook_url,
+                "audio_url": audio_url,
+                "language": "pt",
+                "beam_size": 5,
             },
-            timeout=30.0,
+            timeout=settings.CLOUDRUN_TRANSCRIPTION_TIMEOUT,
         )
         response.raise_for_status()
-        job_data = response.json()
-        job_id = job_data.get("id")
+        result = response.json()
 
-        # Salvar o RunPod job ID na sessão
-        from sqlalchemy import update
-        from app.models.session import AudioSession
+        transcription_text = result.get("transcription", "")
+        if not transcription_text:
+            raise ValueError("Cloud Run retornou transcrição vazia.")
 
-        with SyncSession(_sync_engine) as db:
-            db.execute(
-                update(AudioSession)
-                .where(AudioSession.id == session_id)
-                .values(runpod_job_id=job_id)
-            )
-            db.commit()
-
+        processing_time = result.get("processing_time_seconds", 0)
         _update_session_status(
             session_id, "transcribing",
-            f"Job RunPod disparado (ID: {job_id}). Aguardando GPU...", 68.0
+            f"Transcrição concluída ({processing_time:.0f}s).", 70.0
         )
 
-        logger.info(f"Task 2 concluída: job {job_id} disparado. Worker liberado.")
+        logger.info(
+            f"Task 2 concluída para sessão {session_id} "
+            f"em {processing_time:.1f}s | modelo: {result.get('model_used', 'medium')}"
+        )
+
         return {
             "session_id": session_id,
-            "runpod_job_id": job_id,
             "master_s3_key": preprocess_result["master_s3_key"],
+            "transcription_text": transcription_text,
         }
 
     except Exception as exc:
-        _update_session_status(session_id, "failed", f"Erro ao disparar RunPod: {exc}", 0.0, str(exc))
+        _update_session_status(session_id, "failed", f"Erro na transcrição: {exc}", 0.0, str(exc))
         raise self.retry(exc=exc)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# TASK 3: NLP Report (Engatilhada pelo webhook da RunPod)
+# Bridge: Adapta output do Cloud Run para Task 3 (NLP Report)
+# ═══════════════════════════════════════════════════════════════════════════
+
+@celery_app.task(name="app.workers.tasks.cloudrun_bridge_to_nlp")
+def cloudrun_bridge_to_nlp(transcribe_result: dict) -> dict:
+    """
+    Quando o backend é Cloud Run, task_transcribe retorna transcription_text
+    diretamente. Esta bridge adapta o formato para task_nlp_report,
+    que espera (session_id, transcription_text) como args separados.
+
+    Retorna o resultado do task_nlp_report diretamente (chamada síncrona
+    dentro do chain) para manter compatibilidade com task_build_assets.
+    """
+    session_id = transcribe_result["session_id"]
+    transcription_text = transcribe_result.get("transcription_text", "")
+
+    if not transcription_text:
+        _update_session_status(session_id, "failed", "Transcrição vazia.", 0.0, "Transcrição vazia.")
+        raise ValueError("Cloud Run retornou transcrição vazia no bridge.")
+
+    # Chamar task_nlp_report diretamente (não via .delay, pois estamos no chain)
+    return task_nlp_report(session_id, transcription_text)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# TASK 3: NLP Report (Engatilhada pelo webhook da RunPod OU pelo bridge)
 # ═══════════════════════════════════════════════════════════════════════════
 
 @celery_app.task(
@@ -413,64 +468,60 @@ def task_build_assets(self, nlp_result: dict) -> dict:
     session_id = nlp_result["session_id"]
     structured_data = nlp_result.get("structured_data", {})
 
-    _update_session_status(session_id, "building_assets", "Gerando flashcards Anki...", 88.0)
+    _update_session_status(session_id, "building_assets", "Gerando PDF do relatório...", 88.0)
 
     try:
-        from app.services.flashcard_generator import FlashcardGeneratorService
-        from app.services.mindmap_generator import MindmapGeneratorService
+        from app.services.pdf_generator import PDFGeneratorService
         from app.services.storage import StorageService
+        from sqlalchemy import select
+        from app.models.session import ProcessedReport
 
         storage = StorageService()
         asset_paths = {}
+        report_md = ""
+
+        # Obter report Markdown do DB
+        with SyncSession(_sync_engine) as db:
+            report_row = db.execute(
+                select(ProcessedReport).where(ProcessedReport.session_id == session_id)
+            ).scalar_one_or_none()
+            if report_row and report_row.report_markdown:
+                report_md = report_row.report_markdown
 
         with tempfile.TemporaryDirectory(prefix="maxclass_assets_") as tmpdir:
 
-            # 1. APKG (Flashcards Anki)
-            apkg_path = os.path.join(tmpdir, "flashcards.apkg")
-            fc_gen = FlashcardGeneratorService()
-            result = fc_gen.generate_apkg(structured_data, apkg_path)
-            if result:
-                apkg_key = f"sessions/{session_id}/assets/flashcards.apkg"
-                storage.upload_file(apkg_path, apkg_key, "application/octet-stream")
-                asset_paths["apkg_s3_key"] = apkg_key
-
-            _update_session_status(session_id, "building_assets", "Gerando mapa mental...", 92.0)
-
-            # 2. Mermaid.js
-            mm_gen = MindmapGeneratorService()
-            mermaid_syntax = mm_gen.extract_and_validate(structured_data)
-
-            # 3. HTML preview do mapa mental
-            html_preview = mm_gen.generate_html_preview(mermaid_syntax)
-            html_path = os.path.join(tmpdir, "mindmap.html")
-            with open(html_path, "w", encoding="utf-8") as f:
-                f.write(html_preview)
-            mm_key = f"sessions/{session_id}/assets/mindmap.html"
-            storage.upload_file(html_path, mm_key, "text/html")
-            asset_paths["mindmap_html_key"] = mm_key
+            # PDF do relatório
+            if report_md:
+                _update_session_status(session_id, "building_assets", "Gerando PDF do relatório...", 92.0)
+                pdf_gen = PDFGeneratorService()
+                pdf_path = os.path.join(tmpdir, "report.pdf")
+                if pdf_gen.generate_pdf_from_markdown(report_md, pdf_path):
+                    pdf_key = f"sessions/{session_id}/assets/report.pdf"
+                    storage.upload_file(pdf_path, pdf_key, "application/pdf")
+                    asset_paths["report_pdf_s3_key"] = pdf_key
 
             _update_session_status(session_id, "building_assets", "Assets gerados.", 95.0)
 
-        # 4. Atualizar report no banco com assets
+        # Atualizar report no banco com assets
         from sqlalchemy import update
         from app.models.session import ProcessedReport
 
         with SyncSession(_sync_engine) as db:
-            updates = {"mermaid_syntax": mermaid_syntax}
-            if "apkg_s3_key" in asset_paths:
-                updates["apkg_s3_key"] = asset_paths["apkg_s3_key"]
-            db.execute(
-                update(ProcessedReport)
-                .where(ProcessedReport.session_id == session_id)
-                .values(**updates)
-            )
-            db.commit()
+            updates = {}
+            if "report_pdf_s3_key" in asset_paths:
+                updates["report_pdf_s3_key"] = asset_paths["report_pdf_s3_key"]
+            if updates:
+                db.execute(
+                    update(ProcessedReport)
+                    .where(ProcessedReport.session_id == session_id)
+                    .values(**updates)
+                )
+                db.commit()
 
-        logger.info(f"Task 4 concluída: assets gerados para sessão {session_id}")
+        logger.info(f"Task 4 concluída: PDF gerado para sessão {session_id}")
         return {
             "session_id": session_id,
             "assets": asset_paths,
-            "mermaid_syntax": mermaid_syntax[:200],
         }
 
     except Exception as exc:

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../onboarding/presentation/onboarding_screen.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -21,12 +22,19 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   Future<void> _checkAuth() async {
     // Artificial delay for splash animation
     await Future.delayed(const Duration(seconds: 2));
-    
+
     if (!mounted) return;
-    
+
+    // Primeiro verifica se o onboarding já foi concluído
+    final onboardingDone = await isOnboardingComplete();
+    if (!onboardingDone) {
+      context.go('/onboarding');
+      return;
+    }
+
     final secureStorage = ref.read(secureStorageProvider);
     final hasToken = await secureStorage.hasValidToken();
-    
+
     if (hasToken) {
       context.go('/home');
     } else {
@@ -48,7 +56,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
             ),
             SizedBox(height: 24),
             Text(
-              'MaxClass',
+              'Alepha',
               style: TextStyle(
                 color: AppColors.primaryGold,
                 fontSize: 48,

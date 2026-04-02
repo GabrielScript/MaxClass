@@ -40,6 +40,20 @@ class StorageService:
             logger.error(f"Falha ao carregar credenciais GCS/Firebase: {e}")
             raise
 
+    _CONTENT_TYPE_EXT = {
+        "audio/wav": "wav",
+        "audio/mpeg": "mp3",
+        "audio/mp3": "mp3",
+        "audio/m4a": "m4a",
+        "audio/x-m4a": "m4a",
+        "audio/aac": "aac",
+        "audio/ogg": "ogg",
+        "audio/flac": "flac",
+        "audio/x-ms-wma": "wma",
+        "audio/opus": "opus",
+        "audio/webm": "webm",
+    }
+
     def generate_upload_presigned_url(
         self,
         session_id: str,
@@ -51,7 +65,8 @@ class StorageService:
         Gera uma Signed URL v4 para o Flutter fazer PUT de um chunk de áudio.
         Retorna (signed_url, gcs_key).
         """
-        gcs_key = f"sessions/{session_id}/chunks/chunk_{chunk_index:04d}.wav"
+        ext = self._CONTENT_TYPE_EXT.get(content_type.lower(), "audio")
+        gcs_key = f"sessions/{session_id}/chunks/chunk_{chunk_index:04d}.{ext}"
         blob = self.bucket.blob(gcs_key)
 
         signed_url = blob.generate_signed_url(

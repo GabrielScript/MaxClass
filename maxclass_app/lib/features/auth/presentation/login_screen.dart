@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +6,7 @@ import '../../../shared/widgets/gold_button.dart';
 import '../../../shared/widgets/gold_text_field.dart';
 import '../../../core/theme/app_colors.dart';
 import '../providers/auth_provider.dart';
+import '../../../l10n/app_localizations.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -42,8 +44,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     ref.listen<AsyncValue<void>>(authStateProvider, (previous, next) {
       next.whenOrNull(
         data: (_) {
-          // Navigate to home on success
-          context.go('/home');
+          // Só navega se estava em loading (evita navegação no init)
+          if (previous is AsyncLoading) {
+            context.go('/home');
+          }
         },
         error: (error, stack) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -86,45 +90,45 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 const SizedBox(height: 32),
                 Text(
-                  'Bem-vindo de volta',
+                  AppLocalizations.of(context)!.login_welcome,
                   style: Theme.of(context).textTheme.headlineMedium,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Faça login para continuar estudando.',
+                  AppLocalizations.of(context)!.login_subtitle,
                   style: Theme.of(context).textTheme.bodyMedium,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 48),
                 GoldTextField(
-                  label: 'Email',
-                  hint: 'seu@email.com',
+                  label: AppLocalizations.of(context)!.login_email,
+                  hint: AppLocalizations.of(context)!.login_emailHint,
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   validator: (value) {
                     if (value == null || value.isEmpty || !value.contains('@')) {
-                      return 'Insira um email válido';
+                      return AppLocalizations.of(context)!.login_emailError;
                     }
                     return null;
                   },
                 ),
                 const SizedBox(height: 24),
                 GoldTextField(
-                  label: 'Senha',
-                  hint: '••••••••',
+                  label: AppLocalizations.of(context)!.login_password,
+                  hint: AppLocalizations.of(context)!.login_passwordHint,
                   controller: _passwordController,
                   isPassword: true,
                   validator: (value) {
                     if (value == null || value.isEmpty || value.length < 6) {
-                      return 'A senha deve ter pelo menos 6 caracteres';
+                      return AppLocalizations.of(context)!.login_passwordError;
                     }
                     return null;
                   },
                 ),
                 const SizedBox(height: 48),
                 GoldButton(
-                  text: 'Entrar',
+                  text: AppLocalizations.of(context)!.login_submit,
                   isLoading: authState.isLoading,
                   onPressed: _submit,
                 ),
@@ -136,7 +140,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Text(
-                        'ou continue com',
+                        AppLocalizations.of(context)!.login_orContinueWith,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: AppColors.onSurface,
                             ),
@@ -146,8 +150,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ],
                 ),
                 const SizedBox(height: 24),
-                // Google Sign-In button
-                SizedBox(
+                // Google Sign-In button (desabilitado no web sem clientId configurado)
+                if (!kIsWeb) SizedBox(
                   width: double.infinity,
                   height: 48,
                   child: OutlinedButton.icon(
@@ -166,7 +170,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         color: Colors.white,
                       ),
                     ),
-                    label: const Text('Google'),
+                    label: Text(AppLocalizations.of(context)!.common_google),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.onBackground,
                       side: const BorderSide(color: AppColors.surfaceVariant),
@@ -181,7 +185,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: TextButton(
                     onPressed: () => context.go('/register'),
                     child: Text(
-                      'Nao tem uma conta? Cadastre-se',
+                      AppLocalizations.of(context)!.login_noAccount,
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
                             color: AppColors.primaryGold,
                           ),

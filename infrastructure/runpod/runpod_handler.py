@@ -24,14 +24,18 @@ logger = logging.getLogger("runpod_handler")
 # Todos os jobs subsequentes reutilizam o modelo já na VRAM.
 # ═══════════════════════════════════════════════════════════════════════════
 
-logger.info("🧠 Carregando faster-whisper large-v3 na VRAM (INT8)...")
+logger.info("🧠 Carregando faster-whisper large-v3-turbo na VRAM (INT8)...")
 load_start = time.time()
 
+import torch
 from faster_whisper import WhisperModel, BatchedInferencePipeline
+
+# Limpar cache CUDA antes de carregar o modelo (evita "unknown error" por VRAM fragmentada)
+torch.cuda.empty_cache()
 
 # DIRETRIZ OBRIGATÓRIA: INT8_FLOAT16 para otimização de VRAM
 MODEL = WhisperModel(
-    "large-v3",
+    "large-v3-turbo",
     device="cuda",
     compute_type="int8_float16",
 )
@@ -124,7 +128,7 @@ def handler(job: dict) -> dict:
             "duration_seconds": duration,
             "duration_after_vad_seconds": duration_after_vad,
             "processing_time_seconds": elapsed,
-            "model_used": "large-v3",
+            "model_used": "large-v3-turbo",
             "compute_type": "int8_float16",
         }
 

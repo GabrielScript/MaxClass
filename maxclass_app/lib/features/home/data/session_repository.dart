@@ -51,6 +51,7 @@ class SessionRepository {
     String language = 'pt',
     String? fcmToken,
     int? totalDurationMs,
+    String? directoryId,
   }) async {
     try {
       final response = await _dio.post(
@@ -61,6 +62,7 @@ class SessionRepository {
           'language': language,
           'device_fcm_token': fcmToken,
           'total_duration_ms': totalDurationMs,
+          if (directoryId != null) 'directory_id': directoryId,
         },
       );
       return response.data;
@@ -76,6 +78,7 @@ class SessionRepository {
     required int absoluteEndMs,
     required int sizeBytes,
     bool containsSpeech = true,
+    String contentType = 'audio/wav',
   }) async {
     try {
       final response = await _dio.post(
@@ -86,6 +89,7 @@ class SessionRepository {
           'absolute_end_ms': absoluteEndMs,
           'contains_speech': containsSpeech,
           'size_bytes': sizeBytes,
+          'content_type': contentType,
         },
       );
       return response.data;
@@ -121,6 +125,14 @@ class SessionRepository {
       return response.data;
     } on DioException catch (e) {
       throw Exception(e.response?.data['detail'] ?? 'Falha ao finalizar upload');
+    }
+  }
+
+  Future<void> deleteSession(String sessionId) async {
+    try {
+      await _dio.delete('/sessions/$sessionId');
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? 'Falha ao deletar sessao');
     }
   }
 }

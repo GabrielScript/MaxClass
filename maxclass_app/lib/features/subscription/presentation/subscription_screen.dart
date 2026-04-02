@@ -79,7 +79,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Planos MaxClass'),
+        title: const Text('Planos Alepha'),
         centerTitle: true,
       ),
       body: SingleChildScrollView(

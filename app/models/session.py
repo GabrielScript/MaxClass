@@ -203,7 +203,7 @@ class ProcessedReport(Base):
     transcription_duration_s = Column(Float, nullable=True)
     nlp_duration_s = Column(Float, nullable=True)
     total_pipeline_duration_s = Column(Float, nullable=True)
-    whisper_model_used = Column(String(64), default="large-v3")
+    whisper_model_used = Column(String(64), default="large-v3-turbo")
     deepseek_model_used = Column(String(64), default="deepseek-chat")
 
     # Timestamps

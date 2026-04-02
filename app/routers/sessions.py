@@ -5,8 +5,9 @@ CRUD de sessões + gestão do ciclo de vida.
 
 import uuid
 from typing import Optional
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,12 +65,33 @@ async def get_session(
     return session
 
 
+@router.delete("/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_session(
+    session_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Deleta uma sessao e todos os recursos associados (chunks, reports)."""
+    result = await db.execute(
+        select(AudioSession).where(
+            AudioSession.id == session_id,
+            AudioSession.user_id == current_user.id,
+        )
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(status_code=404, detail="Sessao nao encontrada.")
+
+    await db.delete(session)
+    await db.commit()
+
+
 @router.get("/")
 async def list_sessions(
     limit: int = 20,
     offset: int = 0,
     status_filter: Optional[str] = None,
-    directory_id: Optional[str] = None,
+    directory_id: Optional[UUID] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):

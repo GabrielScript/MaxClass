@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/services/firebase_service.dart';
 import '../data/auth_repository.dart';
 
 final authStateProvider = StateNotifierProvider<AuthNotifier, AsyncValue<void>>((ref) {
@@ -26,8 +27,10 @@ class AuthNotifier extends StateNotifier<AsyncValue<void>> {
     state = const AsyncLoading();
     try {
       await _authRepository.login(username, password);
+      await FirebaseService.logLogin('email');
       state = const AsyncData(null);
     } catch (e, st) {
+      await FirebaseService.recordError(e, st, reason: 'login_failed');
       state = AsyncError(e, st);
     }
   }
@@ -36,8 +39,10 @@ class AuthNotifier extends StateNotifier<AsyncValue<void>> {
     state = const AsyncLoading();
     try {
       await _authRepository.register(email, fullName, password);
+      await FirebaseService.logSignUp('email');
       state = const AsyncData(null);
     } catch (e, st) {
+      await FirebaseService.recordError(e, st, reason: 'register_failed');
       state = AsyncError(e, st);
     }
   }
@@ -61,8 +66,10 @@ class AuthNotifier extends StateNotifier<AsyncValue<void>> {
       }
 
       await _authRepository.loginWithGoogle(idToken);
+      await FirebaseService.logLogin('google');
       state = const AsyncData(null);
     } catch (e, st) {
+      await FirebaseService.recordError(e, st, reason: 'google_login_failed');
       state = AsyncError(e, st);
     }
   }
@@ -76,6 +83,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<void>> {
         // Google sign out may fail if not signed in with Google
       }
       await _authRepository.logout();
+      await FirebaseService.setUserId(null);
       state = const AsyncData(null);
     } catch (e, st) {
       state = AsyncError(e, st);

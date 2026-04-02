@@ -3,7 +3,7 @@
 # Imagem base com CUDA + Python, modelo carregado globalmente na VRAM.
 # ═══════════════════════════════════════════════════════════════════════════
 
-FROM runpod/pytorch:2.1.0-py3.10-cuda11.8.0-devel
+FROM runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04
 
 # FFmpeg é essencial para decode_audio do faster-whisper
 RUN apt-get update && \
@@ -20,8 +20,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Código do handler
 COPY infrastructure/runpod/runpod_handler.py .
 
-# Pre-download do modelo large-v3 durante o build (evita download no cold start)
-RUN python -c "from faster_whisper import WhisperModel; WhisperModel('large-v3', device='cpu', compute_type='int8')" || true
+# Pre-download do modelo large-v3-turbo durante o build (evita download no cold start)
+RUN python -c "from faster_whisper import WhisperModel; WhisperModel('large-v3-turbo', device='cpu', compute_type='int8')" || true
 
 # Iniciar o handler
 CMD ["python", "-u", "runpod_handler.py"]

@@ -14,13 +14,13 @@ from pydantic import BaseModel, Field
 class DirectoryCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=256)
     parent_id: Optional[UUID] = None
-    icon: Optional[str] = None
+    icon: Optional[str] = Field(None, max_length=64)
 
 
 class DirectoryUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=256)
     parent_id: Optional[UUID] = None
-    icon: Optional[str] = None
+    icon: Optional[str] = Field(None, max_length=64)
     sort_order: Optional[int] = None
 
 

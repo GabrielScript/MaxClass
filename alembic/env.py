@@ -2,6 +2,14 @@
 Alembic env.py — Configuração de migrações para o MaxClass.
 """
 
+import os
+import sys
+from pathlib import Path
+
+# Garante que o diretório raiz do projeto está no sys.path
+# para que `from app.database import Base` funcione dentro do container
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from logging.config import fileConfig
 
 from alembic import context
@@ -14,6 +22,12 @@ from app.models.user import User  # noqa: F401
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
+
+# Usar DATABASE_URL do ambiente (Docker), convertendo asyncpg -> psycopg2 para Alembic (sync)
+db_url = os.environ.get("DATABASE_URL")
+if db_url:
+    db_url = db_url.replace("+asyncpg", "+psycopg2")
+    config.set_main_option("sqlalchemy.url", db_url)
 
 target_metadata = Base.metadata
 

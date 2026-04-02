@@ -110,14 +110,17 @@ class FlashcardGeneratorService:
         for fc in flashcards:
             front = fc.get("front", "")
             back = fc.get("back", "")
-            tags = fc.get("tags", [])
+            raw_tags = fc.get("tags", [])
 
             if not front or not back:
                 continue
 
+            # Anki não permite espaços em tags — substituir por underscore
+            tags = [t.replace(" ", "_") for t in raw_tags if t]
+
             note = genanki.Note(
                 model=MAXCLASS_MODEL,
-                fields=[front, back, ", ".join(tags)],
+                fields=[front, back, ", ".join(raw_tags)],
                 tags=tags,
             )
             deck.add_note(note)
