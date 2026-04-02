@@ -1,0 +1,20 @@
+# Flutter App
+maxclass_app/
+
+# Environment / IDE
+.env
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+
+# Git
+.git/
+.gitignore
+
+# Data / Temp
+postgres_data/
+*.log

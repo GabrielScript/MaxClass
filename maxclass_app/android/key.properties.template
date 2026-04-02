@@ -1,0 +1,11 @@
+# Copie este arquivo para key.properties e preencha com seus dados reais.
+# NUNCA commite key.properties no git (já está no .gitignore).
+#
+# Para gerar o keystore:
+#   keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 \
+#           -validity 10000 -alias maxclass-upload
+#
+storePassword=SUA_SENHA_DO_KEYSTORE
+keyPassword=SUA_SENHA_DA_CHAVE
+keyAlias=maxclass-upload
+storeFile=../upload-keystore.jks
