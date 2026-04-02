@@ -3,6 +3,8 @@
 .env.local
 .env.*.local
 firebase-credentials.json
+maxclass_app/lib/firebase_options.dart
+maxclass_app/android/app/google-services.json
 *-credentials.json
 *-service-account.json
 *.pem
